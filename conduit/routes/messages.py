@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse  # noqa: F401  (used in route)
 
+from conduit.config import settings
 from conduit.schema import MessageCreateRequest
 from conduit.sessions import manager
 from conduit.streaming import (
@@ -203,7 +204,8 @@ async def _collect_tool_message(session, user_content, model) -> dict:
 async def create_message(req: MessageCreateRequest):
     has_tools = bool(req.tools)
 
-    if has_tools:
+    # With account connectors on, every session runs tools and uses the pump.
+    if has_tools or settings().allow_account_connectors:
         return await _handle_tool_use_request(req)
 
     # ----- plain chat path -----------------------------------------------

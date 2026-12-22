@@ -34,7 +34,7 @@ from claude_agent_sdk import (
 )
 
 from conduit.sessions import Session, SessionState
-from conduit.tool_bridge import is_hosted_sdk_tool, local_name_from_full
+from conduit.tool_bridge import is_hosted_sdk_tool, is_internal_tool, local_name_from_full
 
 log = logging.getLogger(__name__)
 
@@ -700,6 +700,10 @@ async def stream_tool_events(
                         "content_block_start",
                         {**ev, "index": out_idx, "content_block": cb_rewritten},
                     )
+
+                elif block_type == "tool_use" and is_internal_tool(name):
+                    # The CLI runs it and continues; the client can't answer it.
+                    block_map[sdk_idx] = {"out_index": None, "type": block_type}
 
                 elif block_type == "tool_use":
                     out_idx = next_out_index

@@ -34,6 +34,7 @@ from conduit.config import settings
 # the CLI attaches every claude.ai connector on the account (160k+ tokens of
 # tool definitions, callable under bypassPermissions) and loads the auto-memory
 # index of whatever project the server was started from.
+# CONDUIT_ALLOW_ACCOUNT_CONNECTORS turns strict_mcp_config back off.
 _ISOLATION_OPTIONS: dict[str, Any] = {
     "strict_mcp_config": True,
     "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
@@ -249,16 +250,21 @@ class SessionManager:
             if sess.include_thinking else None
         )
 
+        isolation = {
+            **_ISOLATION_OPTIONS,
+            "strict_mcp_config": not s.allow_account_connectors,
+        }
+
         has_custom = bool(tools_spec)
         has_hosted = bool(hosted_sdk_tools)
 
-        if has_custom or has_hosted:
+        if has_custom or has_hosted or s.allow_account_connectors:
             # Lazy import — tool_bridge depends on Session, avoid module-load
             # circular import.
             from conduit.tool_bridge import build_bridge
 
             sdk_tools: list[str] = []
-            mcp_servers: dict | None = None
+            mcp_servers: dict = {}
             if has_custom:
                 server, custom_allowed = build_bridge(tools_spec, sess)
                 mcp_servers = {"conduit": server}
@@ -269,6 +275,10 @@ class SessionManager:
                     if sdk_name not in sdk_tools:
                         sdk_tools.append(sdk_name)
                 sess.hosted_sdk_tools = list(hosted_sdk_tools)
+            if s.allow_account_connectors:
+                # Lets the CLI defer connector definitions (160k+ tokens) and
+                # load only the ones the model looks up.
+                sdk_tools.append("ToolSearch")
 
             opts = ClaudeAgentOptions(
                 system_prompt=chosen_system,
@@ -280,7 +290,7 @@ class SessionManager:
                 effort=chosen_effort,
                 output_format=output_format or None,
                 thinking=thinking_config,
-                **_ISOLATION_OPTIONS,
+                **isolation,
             )
             sess.events_queue = asyncio.Queue()
         else:
@@ -292,7 +302,7 @@ class SessionManager:
                 effort=chosen_effort,
                 output_format=output_format or None,
                 thinking=thinking_config,
-                **_ISOLATION_OPTIONS,
+                **isolation,
             )
 
         client = ClaudeSDKClient(options=opts)

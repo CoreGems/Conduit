@@ -156,8 +156,17 @@ All settings via env (`CONDUIT_*` prefix) or `.env` file:
 | `CONDUIT_DEFAULT_SYSTEM_PROMPT`   | *(none)*                      | Server-side default system prompt    |
 | `CONDUIT_DEFAULT_EFFORT`          | *(none)*                      | Default thinking effort: `low`/`medium`/`high`/`xhigh`/`max`. Bound at session creation. |
 | `CONDUIT_ALLOWED_TOOLS`           | `[]`                          | Tools the agent may use (pure chat by default) |
+| `CONDUIT_ALLOW_ACCOUNT_CONNECTORS` | `false`                      | Give sessions your claude.ai connectors (see below) |
 | `CONDUIT_SESSION_IDLE_TIMEOUT_S`  | `1800`                        | Sessions evicted after N idle seconds |
 | `CONDUIT_MAX_SESSIONS`            | `100`                         | Hard cap on concurrent sessions      |
+
+`CONDUIT_ALLOW_ACCOUNT_CONNECTORS=true` lets the model use the claude.ai
+connectors of the account the server is logged in to (Adobe, Docs, Drive, ...).
+They run on the server and only their effect on the answer reaches the client.
+**Any client that can reach the port can then have the model read, change or
+share things in those accounts, with no approval step.** Definitions are loaded
+on demand, which still adds tokens to every session. `CONDUIT_ALLOWED_TOOLS` is
+ignored while it is on.
 
 There are two more model knobs used outside the server process, for convenience:
 

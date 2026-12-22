@@ -46,6 +46,15 @@ def is_hosted_sdk_tool(name: str) -> bool:
     return name in HOSTED_SDK_NAMES
 
 
+def is_internal_tool(name: str) -> bool:
+    """True for tools the CLI runs itself that the client never declared:
+    account connectors (CONDUIT_ALLOW_ACCOUNT_CONNECTORS) and the ToolSearch
+    that loads their definitions on demand. Never surfaced to the client."""
+    return name == "ToolSearch" or (
+        name.startswith("mcp__") and local_name_from_full(name) is None
+    )
+
+
 def classify_request_tool(tool: dict) -> tuple[str, str | None]:
     """Return (kind, sdk_name) for a tool declaration in a request's `tools` array.
 
