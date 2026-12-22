@@ -10,6 +10,12 @@ metered API key. Any client that can talk to the Anthropic API — including
 the official `anthropic` Python and TypeScript SDKs — works against Conduit
 with just a `base_url` change.
 
+> **Sibling project: [Conduix](https://github.com/CoreGems/Conduix)** does
+> the same for OpenAI. It is an OpenAI-compatible local server
+> (`/v1/responses`, `/v1/chat/completions`) backed by your ChatGPT subscription
+> through the official Codex Python SDK. The two run side by side, with
+> Conduit on `:8765` and Conduix on `:8766`.
+
 ## Why
 
 You're on Claude Max already. The Agent SDK lets you reuse that subscription
@@ -229,3 +235,8 @@ FastAPI  ──►  SessionManager  ──►  ClaudeSDKClient (one per session_
 ```
 
 See [`plan/`](./plan/) for the step-by-step implementation guide that built this.
+
+## Related
+
+- [Conduix](https://github.com/CoreGems/Conduix): the OpenAI-side twin, an
+  OpenAI-compatible local API over a ChatGPT subscription via the Codex Python SDK.
