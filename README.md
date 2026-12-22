@@ -163,6 +163,7 @@ All settings via env (`CONDUIT_*` prefix) or `.env` file:
 | `CONDUIT_DEFAULT_EFFORT`          | *(none)*                      | Default thinking effort: `low`/`medium`/`high`/`xhigh`/`max`. Bound at session creation. |
 | `CONDUIT_ALLOWED_TOOLS`           | `[]`                          | Tools the agent may use (pure chat by default) |
 | `CONDUIT_ALLOW_ACCOUNT_CONNECTORS` | `false`                      | Give sessions your claude.ai connectors (see below) |
+| `CONDUIT_CONNECTOR_NOTICE`        | `true`                        | While connectors are off, tell the model so (see below) |
 | `CONDUIT_SESSION_IDLE_TIMEOUT_S`  | `1800`                        | Sessions evicted after N idle seconds |
 | `CONDUIT_MAX_SESSIONS`            | `100`                         | Hard cap on concurrent sessions      |
 
@@ -173,6 +174,13 @@ They run on the server and only their effect on the answer reaches the client.
 share things in those accounts, with no approval step.** Definitions are loaded
 on demand, which still adds tokens to every session. `CONDUIT_ALLOWED_TOOLS` is
 ignored while it is on.
+
+While connectors are off, Conduit appends a short note to each session's system
+prompt, so that a user who asks for one is told it is disabled and how the
+server's owner can enable it. Requests for structured output don't get the note.
+Set `CONDUIT_CONNECTOR_NOTICE=false` to leave system prompts untouched. Every
+successful `/v1/messages` response also carries `x-conduit-connectors: enabled`
+or `disabled`.
 
 There are two more model knobs used outside the server process, for convenience:
 

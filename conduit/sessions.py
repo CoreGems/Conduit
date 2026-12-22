@@ -43,6 +43,14 @@ _ISOLATION_OPTIONS: dict[str, Any] = {
 }
 
 
+_CONNECTOR_NOTICE = (
+    "Account connectors (Adobe, Google Drive, Docs, etc.) are disabled on this "
+    "server. Only if the user asks to use one, and no tool you have covers it, "
+    "say so and mention that the server's owner can enable them with "
+    "CONDUIT_ALLOW_ACCOUNT_CONNECTORS=true. Otherwise never mention this."
+)
+
+
 def _write_system_prompt_file(text: str) -> str:
     """Write `text` to a temp file and return its path.
 
@@ -264,6 +272,9 @@ class SessionManager:
         s = settings()
         chosen_model = model or s.default_model
         chosen_system = system_prompt or s.default_system_prompt
+        if s.connector_notice and not s.allow_account_connectors and not output_format:
+            # Skipped for structured output, which must stay pure JSON.
+            chosen_system = "\n\n".join(filter(None, [chosen_system, _CONNECTOR_NOTICE]))
         chosen_effort = effort or s.default_effort
 
         sid = str(uuid.uuid4())

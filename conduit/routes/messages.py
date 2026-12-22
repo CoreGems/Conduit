@@ -200,6 +200,14 @@ async def _collect_tool_message(session, user_content, model) -> dict:
 # main route
 # ---------------------------------------------------------------------------
 
+def _response_headers(session) -> dict[str, str]:
+    on = settings().allow_account_connectors
+    return {
+        "x-conduit-session-id": session.id,
+        "x-conduit-connectors": "enabled" if on else "disabled",
+    }
+
+
 @router.post("/messages")
 async def create_message(req: MessageCreateRequest):
     has_tools = bool(req.tools)
@@ -234,7 +242,7 @@ async def create_message(req: MessageCreateRequest):
         user_content = _build_replay_prompt(req)
 
     effective_model = session.model or req.model
-    headers = {"x-conduit-session-id": session.id}
+    headers = _response_headers(session)
 
     if req.stream:
         async def event_source():
@@ -329,7 +337,7 @@ async def _handle_tool_use_request(req: MessageCreateRequest):
         else:
             user_content = _build_replay_prompt(req)
 
-    headers = {"x-conduit-session-id": session.id}
+    headers = _response_headers(session)
 
     async def _drain_trailing_pump() -> None:
         """After the HTTP response ends, give the pump a brief window to

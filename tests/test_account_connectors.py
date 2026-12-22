@@ -7,6 +7,7 @@ from claude_agent_sdk import StreamEvent
 
 from conduit import sessions as sessions_mod
 from conduit.config import Settings
+from conduit.routes import messages as messages_mod
 from conduit.sessions import Session, SessionManager
 from conduit.streaming import stream_tool_events
 from conduit.tool_bridge import is_internal_tool
@@ -44,6 +45,35 @@ async def test_session_options(monkeypatch, allow, tools):
     assert opts.env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
     assert ("ToolSearch" in opts.tools) is allow
     assert sess.uses_pump is (allow or tools is not None)
+
+
+@pytest.mark.parametrize("cfg,fmt,system,expected", [
+    ({}, None, "Be brief.", "Be brief.\n\n" + sessions_mod._CONNECTOR_NOTICE),
+    ({}, None, None, sessions_mod._CONNECTOR_NOTICE),
+    ({}, {"type": "json_schema", "schema": {}}, "Be brief.", "Be brief."),
+    ({"connector_notice": False}, None, "Be brief.", "Be brief."),
+    ({"connector_notice": False}, None, None, None),
+    ({"allow_account_connectors": True}, None, "Be brief.", "Be brief."),
+])
+async def test_connector_notice(monkeypatch, cfg, fmt, system, expected):
+    monkeypatch.setattr(sessions_mod, "ClaudeSDKClient", FakeClient)
+    monkeypatch.setattr(sessions_mod, "settings", lambda: Settings(_env_file=None, **cfg))
+    mgr = SessionManager()
+    sess = await mgr.create(system_prompt=system, output_format=fmt)
+    path = sess.system_prompt_path
+    got = open(path, encoding="utf-8", newline="").read() if path else None
+    await mgr.delete(sess.id)
+    assert got == expected
+
+
+@pytest.mark.parametrize("allow,value", [(False, "disabled"), (True, "enabled")])
+def test_connectors_header(monkeypatch, allow, value):
+    monkeypatch.setattr(
+        messages_mod, "settings",
+        lambda: Settings(_env_file=None, allow_account_connectors=allow),
+    )
+    headers = messages_mod._response_headers(Session(id="s", client=None))
+    assert headers == {"x-conduit-session-id": "s", "x-conduit-connectors": value}
 
 
 def test_is_internal_tool():

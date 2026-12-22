@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # Give every session the claude.ai connectors of the logged-in account.
     # The model can call them without approval, so this is off by default.
     allow_account_connectors: bool = False
+    # While connectors are off, tell the model so it can explain that to a
+    # user who asks for one. Appended to the session's system prompt.
+    connector_notice: bool = True
 
     session_idle_timeout_s: int = 30 * 60
     max_sessions: int = 100
