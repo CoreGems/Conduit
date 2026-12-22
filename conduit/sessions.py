@@ -30,6 +30,16 @@ from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 from conduit.config import settings
 
 
+# Keep the host user's own Claude Code setup out of API sessions. Without these
+# the CLI attaches every claude.ai connector on the account (160k+ tokens of
+# tool definitions, callable under bypassPermissions) and loads the auto-memory
+# index of whatever project the server was started from.
+_ISOLATION_OPTIONS: dict[str, Any] = {
+    "strict_mcp_config": True,
+    "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
+}
+
+
 class SessionState(str, Enum):
     IDLE = "idle"                          # no turn in progress
     STREAMING = "streaming"                # HTTP holding an open SSE response
@@ -232,6 +242,13 @@ class SessionManager:
         sess.include_thinking = bool(include_thinking)
         sess.output_format = output_format or None
 
+        # Current models omit thinking text by default (signed but empty blocks),
+        # so ask for summaries when the client wants to see thinking.
+        thinking_config: Any = (
+            {"type": "adaptive", "display": "summarized"}
+            if sess.include_thinking else None
+        )
+
         has_custom = bool(tools_spec)
         has_hosted = bool(hosted_sdk_tools)
 
@@ -262,6 +279,8 @@ class SessionManager:
                 permission_mode="bypassPermissions",
                 effort=chosen_effort,
                 output_format=output_format or None,
+                thinking=thinking_config,
+                **_ISOLATION_OPTIONS,
             )
             sess.events_queue = asyncio.Queue()
         else:
@@ -272,6 +291,8 @@ class SessionManager:
                 include_partial_messages=True,
                 effort=chosen_effort,
                 output_format=output_format or None,
+                thinking=thinking_config,
+                **_ISOLATION_OPTIONS,
             )
 
         client = ClaudeSDKClient(options=opts)

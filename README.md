@@ -169,9 +169,9 @@ There are two more model knobs used outside the server process, for convenience:
 So to point everything at a newer model in one shot:
 
 ```powershell
-$env:CONDUIT_DEFAULT_MODEL = "claude-opus-4-8"   # the server
-$env:CONDUIT_MODEL         = "claude-opus-4-8"   # the demo scripts
-$env:CONDUIT_TEST_MODEL    = "claude-opus-4-8"   # the test suite
+$env:CONDUIT_DEFAULT_MODEL = "claude-opus-5-6"   # the server
+$env:CONDUIT_MODEL         = "claude-opus-5-6"   # the demo scripts
+$env:CONDUIT_TEST_MODEL    = "claude-opus-5-6"   # the test suite
 ```
 
 (Scripts and tests default to Haiku independently of the server so casual local

@@ -19,7 +19,7 @@ read the rest of the docs to build a working integration.
 | Conduit-specific extensions | `session_id` field, `effort` field, `include_thinking` field, `x-conduit-session-id` response header |
 | Drop-in OK | Yes — pointing the official `anthropic` SDK at the base URL works for chat *and* streaming. For Conduit-only fields like `effort` / `include_thinking`, use `extra_body={...}`. `output_config`, `document` blocks and citations are standard SDK arguments and need nothing special (`client.messages.parse()` works too). |
 | Tool support | Custom tools (pause/resume) and hosted server tools (no pause). **Sequential multi-cycle** AND **parallel** tool calls both supported. See §5.6 (sequential) and §5.8 (parallel — N tool_use blocks in one message, N tool_results in one resume). |
-| Thinking budget | `effort: "low" \| "medium" \| "high" \| "xhigh" \| "max"` — Conduit extension, bound at session creation. On Claude Fable 5.1 / Fable 5 this is the **only** thinking control: thinking is always on and there is no `budget_tokens`. See §4.4, §4.5 and `EFFORT_INTEGRATION.md` for the deep dive. |
+| Thinking budget | `effort: "low" \| "medium" \| "high" \| "xhigh" \| "max"` — Conduit extension, bound at session creation. On Claude Opus 5.6 and Fable 5.1 / Fable 5 this is the **only** thinking control: thinking is always on and there is no `budget_tokens`. See §4.4, §4.5 and `EFFORT_INTEGRATION.md` for the deep dive. |
 | Hosted server tools | `WebSearch` and `WebFetch` — declare Anthropic-style in `tools[]`, SDK executes internally. Response carries `server_tool_use` + `web_search_tool_result` / `web_fetch_tool_result` blocks alongside the final `text`, all with `stop_reason: end_turn`. **No pause/resume**. See §5.7 and `WEBSEARCH_INTEGRATION.md` / `PASSTHROUGH_INTEGRATION.md`. |
 | Document input & citations | Standard Anthropic `document` blocks (text / PDF / `content` source) on the newest user turn are forwarded verbatim. With `"citations": {"enabled": true}` the answer's `text` blocks carry `citations` arrays (`citations_delta` events when streaming). See §3.1, §3.3, §8.9 and `RAG_INTEGRATION.md`. |
 | Structured output | Standard `output_config.format` (`{"type": "json_schema", "schema": {...}}`). The response is one `text` block holding the JSON document, `stop_reason: end_turn`. Bound at session creation. `output_config.effort` is the canonical spelling of `effort`. See §2.1, §8.10 and `RAG_INTEGRATION.md`. |
@@ -58,16 +58,16 @@ The chat endpoint. Mirrors Anthropic's `/v1/messages` exactly, plus `session_id`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `model` | string | ✅ | e.g. `"claude-fable-5-1"` (newest, most capable), `"claude-fable-5"`, `"claude-opus-4-8"`, `"claude-sonnet-4-6"`, `"claude-haiku-4-5-20251001"`. Passed through verbatim to the Agent SDK — any model your Claude subscription can serve is accepted. **Bound at session creation** for stateful sessions — see §4.2. |
+| `model` | string | ✅ | e.g. `"claude-opus-5-6"` (current Opus), `"claude-fable-5-1"`, `"claude-fable-5"`, `"claude-opus-4-8"`, `"claude-sonnet-4-6"`, `"claude-haiku-4-5-20251001"`. Passed through verbatim to the Agent SDK — any model your Claude subscription can serve is accepted. **Bound at session creation** for stateful sessions — see §4.2. |
 | `messages` | `MessageParam[]` | ✅ | Standard Anthropic shape (see §3). |
 | `max_tokens` | int | ✅ | Standard Anthropic. |
 | `system` | string \| `TextBlockParam[]` | ❌ | System prompt. |
 | `stream` | bool | ❌ default `false` | `true` → SSE; `false` → single JSON object. |
-| `temperature` | float | ❌ | Standard Anthropic. Accepted for schema parity but **not forwarded** to the Agent SDK. (Upstream, Fable 5.1 / Fable 5 / Opus 5 / Sonnet 5 reject sampling params with a 400; through Conduit it is simply a no-op.) |
+| `temperature` | float | ❌ | Standard Anthropic. Accepted for schema parity but **not forwarded** to the Agent SDK. (Upstream, Opus 5.6 / Fable 5.1 / Fable 5 / Opus 5 / Sonnet 5 reject sampling params with a 400; through Conduit it is simply a no-op.) |
 | `stop_sequences` | string[] | ❌ | Standard Anthropic. |
 | `tools` | `ToolUnionParam[]` | ❌ | Mix of custom function tools and/or hosted server tools (WebSearch/WebFetch). Conduit splits internally. See §5.2 (custom single-cycle), §5.6 (custom multi-cycle), §5.7 (hosted, no pause). |
 | `tool_choice` | object | ❌ | Accepted but **currently ignored** in Phase 2. |
-| **`effort`** | `"low" \| "medium" \| "high" \| "xhigh" \| "max"` | ❌ | **Conduit extension.** Maps to the Agent SDK's `effort` field — controls thinking budget. Bound at session creation; ignored on subsequent turns of a stateful session. On Claude Fable 5.1 / Fable 5 this is the **only** way to control thinking depth — see §4.5. |
+| **`effort`** | `"low" \| "medium" \| "high" \| "xhigh" \| "max"` | ❌ | **Conduit extension.** Maps to the Agent SDK's `effort` field — controls thinking budget. Bound at session creation; ignored on subsequent turns of a stateful session. On Claude Opus 5.6 and Fable 5.1 / Fable 5 this is the **only** way to control thinking depth — see §4.5. |
 | `output_config` | object | ❌ | Standard Anthropic. `effort` (the canonical home of the effort enum; wins over the top-level alias) and `format` (`{"type": "json_schema", "schema": {...}}`, structured output: the response is one `text` block holding the JSON, `stop_reason: end_turn`). Both bound at session creation. Other members are accepted and ignored. See `RAG_INTEGRATION.md`. |
 | **`include_thinking`** | bool | ❌ default `false` | **Conduit extension.** When true, response includes `thinking` content blocks (Anthropic-canonical). The model thinks regardless; this flag only controls forwarding. Bound at session creation. See `THINKING_INTEGRATION.md`. |
 | **`session_id`** | string | ❌ | **Conduit extension.** Without it: stateless or auto-allocated. With it: continue an existing session. See §4. |
@@ -398,27 +398,27 @@ The upstream-canonical spelling of effort is `output_config.effort`, which Condu
 
 For the deep dive on `effort` — values, latency/cost expectations, code recipes for each language — see **`EFFORT_INTEGRATION.md`**.
 
-### 4.5 Thinking levels on Claude Fable 5.1 (and Fable 5)
+### 4.5 Thinking levels on Claude Opus 5.6 and Fable 5.1 / Fable 5
 
 Short answer: **yes, and the knob is `effort`.** There is no separate "thinking level" parameter on these models — thinking is always on, and `effort` sets how deep it goes.
 
-Upstream rules for `claude-fable-5-1` / `claude-fable-5` (Anthropic API facts, not Conduit choices) and how they map onto Conduit's wire format:
+Upstream rules for `claude-opus-5-6` / `claude-fable-5-1` / `claude-fable-5` (Anthropic API facts, not Conduit choices) and how they map onto Conduit's wire format:
 
-| Upstream field | Fable 5.1 / Fable 5 behaviour | What to send through Conduit |
+| Upstream field | Opus 5.6 / Fable 5.1 / Fable 5 behaviour | What to send through Conduit |
 |---|---|---|
-| `output_config.effort` | `"low"` \| `"medium"` \| `"high"` \| `"xhigh"` \| `"max"`. Upstream default `high`. The **only** depth control. | Conduit's top-level `effort` field (§4.4). Same five values, forwarded to the Agent SDK's `effort` option. |
+| `output_config.effort` | `"low"` \| `"medium"` \| `"high"` \| `"xhigh"` \| `"max"`. Upstream default `high` on Fable, **`medium` on Opus 5.6**. The **only** depth control. | Conduit's top-level `effort` field (§4.4). Same five values, forwarded to the Agent SDK's `effort` option. |
 | `thinking: {type: "adaptive"}` | Accepted; identical to omitting `thinking`. | Nothing — this is what you get by default. |
 | `thinking: {type: "enabled", budget_tokens: N}` | **400.** `budget_tokens` is removed; there is no fixed thinking budget on these models. | Don't. Conduit's request schema has no `thinking` field, so it is silently dropped (pitfall 23). Use `effort` instead. |
 | `thinking: {type: "disabled"}` | **400.** Thinking cannot be turned off. | Don't. Use `effort: "low"` for the cheapest / fastest turn. |
-| `thinking.display` (`"omitted"` default, `"summarized"`, `"updates"` beta) | Controls whether thinking *text* is returned, not whether thinking happens. The raw chain of thought is never returned on any model. | Not exposed. `include_thinking` (§4.4) is Conduit's forwarding switch; what text the SDK puts inside those blocks is the SDK's call. Because the upstream default on Fable 5.1 is `omitted`, `include_thinking: true` may yield `thinking` blocks with an empty `thinking` string — treat thinking text as best-effort on this model. |
+| `thinking.display` (`"omitted"` default, `"summarized"`, `"updates"` beta) | Controls whether thinking *text* is returned, not whether thinking happens. The raw chain of thought is never returned on any model. | Not exposed directly. `include_thinking: true` (§4.4) makes Conduit request `summarized` and forward the blocks. A block can still lack a summary, and the model may skip thinking on easy turns, so treat thinking text as best-effort. |
 | `temperature` / `top_p` / `top_k` | **400** — sampling params removed. | Conduit accepts `temperature` for schema parity and never forwards it, so no error either way. |
 
 Practical guidance:
 
-- **Pick `effort` per task, not per model.** `high` is the upstream API default and a good general setting (when you omit `effort` through Conduit, the Agent SDK's own default applies — `EFFORT_INTEGRATION.md` §3). `xhigh` is the sweet spot for coding and agentic tool loops. `max` only when correctness matters more than cost. `low` / `medium` for routine transformation, classification, or sub-agent work — on Fable-class models lower effort often still matches or beats `xhigh` on older models.
+- **Pick `effort` per task, not per model.** `high` is the upstream API default on Fable and a good general setting there; on Opus 5.6 the default is `medium`, so start there and set it explicitly (when you omit `effort` through Conduit, the Agent SDK's own default applies — `EFFORT_INTEGRATION.md` §3). `xhigh` is the sweet spot for coding and agentic tool loops. `max` only when correctness matters more than cost. `low` / `medium` for routine transformation, classification, or sub-agent work — on Fable-class models lower effort often still matches or beats `xhigh` on older models.
 - **Expect long turns at high effort.** A single Fable 5.1 request on a hard task can run for many minutes. Use `stream: true` and generous client timeouts; the `timeout=60` in the recipes below is too tight for `xhigh` / `max` on this model.
 - **`effort` is still bound at session creation** (§4.2, §4.4). Upstream Fable 5.1 can change effort mid-conversation via a per-message `output_config` (beta `mid-conversation-output-config-2026-07-01`), but Conduit does not expose that yet — create a new session to change effort. Tracked in §11.
-- **Your integration code doesn't branch on model.** `effort` is the same client-side field for every model Conduit serves. The only Fable-specific fact is that the other upstream thinking knobs don't exist, so there is nothing else to send.
+- **Your integration code doesn't branch on model.** `effort` is the same client-side field for every model Conduit serves. The only fact specific to these models is that the other upstream thinking knobs don't exist, so there is nothing else to send.
 
 ---
 
@@ -1333,7 +1333,7 @@ Declaring `tools` alongside `output_config.format` works: real tool calls still 
 20. **Hosted-only requests keep their session.** The header is emitted; the session stays alive (idle-evicted after 30 min by default). Reuse the id for multi-turn hosted-tool chats.
 21. **The model decides when to use hosted tools.** Declaring `web_search` is advisory. Sonnet/Haiku tend to over-use it (searching even for evergreen questions). Add a system prompt restriction if cost matters.
 22. **Multi-cycle resume reuses the same `session_id`.** Every cycle (initial, resume 1, resume 2, ...) goes to the *same* server session. Don't capture a new id from each response — the server echoes the original one. Each cycle's `tool_use_id` is unique, but `session_id` stays constant. See §5.6.
-23. **A `thinking` field in the request body is silently ignored.** Conduit's request schema has no `thinking` key (pydantic drops unknown fields), so `thinking: {"type": "enabled", "budget_tokens": 8000}` or `{"type": "disabled"}` does nothing — no error, no effect. On Claude Fable 5.1 / Fable 5 those shapes would be a 400 upstream anyway: thinking is always on and `effort` is the only depth control. See §4.5.
+23. **A `thinking` field in the request body is silently ignored.** Conduit's request schema has no `thinking` key (pydantic drops unknown fields), so `thinking: {"type": "enabled", "budget_tokens": 8000}` or `{"type": "disabled"}` does nothing — no error, no effect. On Claude Opus 5.6 and Fable 5.1 / Fable 5 those shapes would be a 400 upstream anyway: thinking is always on and `effort` is the only depth control. See §4.5.
 24. **`output_config` is parsed, not dropped.** `output_config.effort` works and is preferred over top-level `effort`; `output_config.format` turns on structured output (one JSON `text` block, `stop_reason: end_turn`). A malformed `format` (a `type` other than `json_schema`, or no `schema` object) is a 422. Unknown members such as `task_budget` are accepted and ignored. See `RAG_INTEGRATION.md`.
 
 ---
