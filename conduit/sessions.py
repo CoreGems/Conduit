@@ -18,6 +18,8 @@ See TOOLS_HOWTO.md for the full design.
 from __future__ import annotations
 
 import asyncio
+import os
+import tempfile
 import time
 import uuid
 from collections import deque
@@ -39,6 +41,30 @@ _ISOLATION_OPTIONS: dict[str, Any] = {
     "strict_mcp_config": True,
     "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
 }
+
+
+def _write_system_prompt_file(text: str) -> str:
+    """Write `text` to a temp file and return its path.
+
+    The SDK passes a plain-string system prompt as a ``--system-prompt``
+    argument on claude.exe's command line. Windows caps a command line at
+    32,767 characters (WinError 206, which the SDK misreports as
+    "Claude Code not found"), so large prompts must go through
+    ``--system-prompt-file`` instead.
+    """
+    fd, path = tempfile.mkstemp(prefix="conduit-sysprompt-", suffix=".txt")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    return path
+
+
+def _remove_file(path: str | None) -> None:
+    if not path:
+        return
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 class SessionState(str, Enum):
@@ -103,6 +129,9 @@ class Session:
     # a live Future. Later ids get stashed here and consumed by their handler
     # when it eventually fires.
     deferred_results: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Temp file holding the system prompt (see _write_system_prompt_file).
+    # Kept for the session's lifetime and removed on close.
+    system_prompt_path: str | None = None
 
     @property
     def is_tool_session(self) -> bool:
@@ -250,6 +279,11 @@ class SessionManager:
             if sess.include_thinking else None
         )
 
+        sdk_system: Any = chosen_system
+        if chosen_system:
+            sess.system_prompt_path = _write_system_prompt_file(chosen_system)
+            sdk_system = {"type": "file", "path": sess.system_prompt_path}
+
         isolation = {
             **_ISOLATION_OPTIONS,
             "strict_mcp_config": not s.allow_account_connectors,
@@ -281,7 +315,7 @@ class SessionManager:
                 sdk_tools.append("ToolSearch")
 
             opts = ClaudeAgentOptions(
-                system_prompt=chosen_system,
+                system_prompt=sdk_system,
                 model=chosen_model,
                 mcp_servers=mcp_servers,
                 tools=sdk_tools,
@@ -295,7 +329,7 @@ class SessionManager:
             sess.events_queue = asyncio.Queue()
         else:
             opts = ClaudeAgentOptions(
-                system_prompt=chosen_system,
+                system_prompt=sdk_system,
                 tools=s.allowed_tools,
                 model=chosen_model,
                 include_partial_messages=True,
@@ -306,7 +340,11 @@ class SessionManager:
             )
 
         client = ClaudeSDKClient(options=opts)
-        await client.__aenter__()
+        try:
+            await client.__aenter__()
+        except BaseException:
+            _remove_file(sess.system_prompt_path)
+            raise
         sess.client = client
 
         async with self._dict_lock:
@@ -349,6 +387,7 @@ class SessionManager:
                 await sess.client.__aexit__(None, None, None)
         except Exception:
             pass
+        _remove_file(sess.system_prompt_path)
         return True
 
     async def list(self) -> list[Session]:
@@ -367,6 +406,7 @@ class SessionManager:
                     await oldest.client.__aexit__(None, None, None)
             except Exception:
                 pass
+            _remove_file(oldest.system_prompt_path)
 
     async def _sweep_loop(self) -> None:
         while True:
