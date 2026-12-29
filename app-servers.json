@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "app": "Conduit",
+  "folder": "C:\\Users\\alex_\\mygems\\Conduit",
+  "description": "Anthropic-compatible local Messages API server that routes requests through a Claude Max subscription via claude-agent-sdk",
+  "updated": "2026-12-29",
+  "servers": [
+    {
+      "name": "api",
+      "purpose": "Serves the Anthropic Messages API locally, with optional server-side chat sessions",
+      "type": "api",
+      "protocol": "http",
+      "host": "127.0.0.1",
+      "port": 8765,
+      "port_configured_in": "CONDUIT_PORT variable (shell or .env), or run.ps1 -Port; default in conduit/config.py and run.ps1",
+      "local_url": "http://127.0.0.1:8765",
+      "public_url": null,
+      "exposure": "local",
+      "hosted_on": "this PC",
+      "health_url": "http://127.0.0.1:8765/health",
+      "docs": "README.md",
+      "start_command": ".\\run.ps1",
+      "autostart": "none",
+      "running_now": true,
+      "auth": { "type": "none", "env_var": null },
+      "key_endpoints": [
+        "POST /v1/messages - Anthropic-compatible messages, streaming (SSE) or not; optional session_id keeps history on the server",
+        "GET /v1/sessions - list active sessions",
+        "POST /v1/sessions - create an empty session, returns session_id",
+        "DELETE /v1/sessions/{session_id} - delete a session",
+        "GET /health - liveness check",
+        "GET /docs - Swagger UI"
+      ],
+      "notes": "Anthropic SDK clients set base_url to local_url and can pass any placeholder api_key. The server itself needs the claude CLI logged in (OAuth). run.ps1 force-stops whatever is listening on the port before starting, so running it restarts a live server. running_now was checked on 2026-12-29."
+    }
+  ],
+  "depends_on": [],
+  "notes": "No public address found: neither the Cloudflare tunnel config that could be read nor Tailscale serve/funnel routes to port 8765. Port 8787 in plan/ is an outdated design value, 8799 is only the default target of scripts/rag_live_check.py, and 9000 is only an example in script usage text; none is a separate server. The sibling apps ConduiX (8766) and ConduiG (8767) run alongside, but Conduit does not call them."
+}
